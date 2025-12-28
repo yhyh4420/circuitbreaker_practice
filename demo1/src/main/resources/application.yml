@@ -1,0 +1,73 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  h2:
+    console:
+      enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: true
+
+# External Server URLs
+external:
+  primary-server:
+    url: http://localhost:8081
+  fallback-server:
+    url: http://localhost:8082
+
+# Resilience4j Configuration
+resilience4j:
+  circuitbreaker:
+    instances:
+      primaryApi:
+        registerHealthIndicator: true
+        slidingWindowSize: 10                    # 최근 10개 요청 기준으로 판단
+        minimumNumberOfCalls: 5                  # 최소 5번 호출 후 서킷브레이커 동작
+        failureRateThreshold: 50                 # 실패율 50% 이상이면 OPEN
+        waitDurationInOpenState: 10s             # OPEN 상태 10초 유지 후 HALF_OPEN
+        permittedNumberOfCallsInHalfOpenState: 3 # HALF_OPEN 상태에서 3번 테스트
+        slowCallDurationThreshold: 5s            # 5초 이상이면 slow call
+        slowCallRateThreshold: 100               # slow call 비율 100% 이상이면 OPEN
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+
+  retry:
+    instances:
+      primaryApi:
+        maxAttempts: 3                           # 최대 3회 재시도
+        waitDuration: 1s                         # 재시도 간격 1초
+        enableExponentialBackoff: true           # 지수 백오프 활성화
+        exponentialBackoffMultiplier: 2          # 백오프 배수
+        retryExceptions:
+          - java.io.IOException
+          - java.net.SocketTimeoutException
+          - org.springframework.web.client.HttpServerErrorException
+
+  timelimiter:
+    instances:
+      primaryApi:
+        timeoutDuration: 5s                      # 타임아웃 5초
+
+logging:
+  level:
+    com.example.demo: DEBUG
+    io.github.resilience4j: DEBUG
+
+---
+# Docker profile
+spring:
+  config:
+    activate:
+      on-profile: docker
+
+external:
+  primary-server:
+    url: ${EXTERNAL_PRIMARY_SERVER_URL:http://primary-server:8081}
+  fallback-server:
+    url: ${EXTERNAL_FALLBACK_SERVER_URL:http://fallback-server:8082}

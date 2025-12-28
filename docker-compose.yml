@@ -1,0 +1,59 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: circuit-breaker-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  fallback-server:
+    build:
+      context: ./fallback-server
+      dockerfile: Dockerfile
+    container_name: fallback-server
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8082/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  primary-server:
+    build:
+      context: ./primary-server
+      dockerfile: Dockerfile
+    container_name: primary-server
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PORT=6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8081/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  demo1:
+    build:
+      context: ./demo1
+      dockerfile: Dockerfile
+    container_name: demo1-client
+    ports:
+      - "8080:8080"
+    environment:
+      - EXTERNAL_PRIMARY_SERVER_URL=http://primary-server:8081
+      - EXTERNAL_FALLBACK_SERVER_URL=http://fallback-server:8082
+    depends_on:
+      primary-server:
+        condition: service_healthy
+      fallback-server:
+        condition: service_healthy
